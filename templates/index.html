@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tally Purchase Register Export</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 3px solid #ffffff;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl p-8 border border-slate-200">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-slate-800 tracking-tight">TALLY PURCHASE REGISTER</h1>
+            <p class="text-slate-500 mt-2">Select the reporting period to generate and download the Excel report.</p>
+        </div>
+
+        <form id="reportForm" class="space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- From Period -->
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-200">
+                    <h3 class="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">From Period</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-600 mb-1">Month</label>
+                            <select id="fromMonth" class="w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-white py-2.5 px-3 text-slate-700">
+                                <option value="">Select Month</option>
+                                {% for month in months %}<option value="{{ month }}">{{ month }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-600 mb-1">Year</label>
+                            <select id="fromYear" class="w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-white py-2.5 px-3 text-slate-700">
+                                {% for year in years %}<option value="{{ year }}" {% if year == '2025' %}selected{% endif %}>{{ year }}</option>{% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- To Period -->
+                <div class="bg-slate-50 p-5 rounded-xl border border-slate-200">
+                    <h3 class="text-sm font-semibold text-slate-700 uppercase tracking-wider mb-4">To Period</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-600 mb-1">Month</label>
+                            <select id="toMonth" class="w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-white py-2.5 px-3 text-slate-700">
+                                <option value="">Select Month</option>
+                                {% for month in months %}<option value="{{ month }}">{{ month }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-600 mb-1">Year</label>
+                            <select id="toYear" class="w-full rounded-lg border-slate-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 bg-white py-2.5 px-3 text-slate-700">
+                                {% for year in years %}<option value="{{ year }}" {% if year == '2025' %}selected{% endif %}>{{ year }}</option>{% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Status Message -->
+            <div id="statusMessage" class="hidden rounded-lg p-4 text-sm font-medium"></div>
+
+            <!-- Submit Button -->
+            <button type="submit" id="submitBtn" class="w-full bg-blue-900 hover:bg-blue-800 text-white font-semibold py-3.5 px-6 rounded-xl shadow-md transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed">
+                <span id="btnText">GENERATE PURCHASE REGISTER</span>
+                <div id="btnLoader" class="loader hidden"></div>
+            </button>
+        </form>
+
+        <div class="text-center mt-8 pt-6 border-t border-slate-100">
+            <p class="text-xs text-slate-400">Tally Purchase Register | Web Export Tool</p>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('reportForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const btnText = document.getElementById('btnText');
+        const btnLoader = document.getElementById('btnLoader');
+        const statusMessage = document.getElementById('statusMessage');
+
+        function showStatus(message, type) {
+            statusMessage.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'border-red-200', 'bg-green-50', 'text-green-700', 'border-green-200');
+            statusMessage.classList.add('border', type === 'error' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-green-50 text-green-700 border-green-200');
+            statusMessage.textContent = message;
+        }
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const fromMonth = document.getElementById('fromMonth').value;
+            const fromYear = document.getElementById('fromYear').value;
+            const toMonth = document.getElementById('toMonth').value;
+            const toYear = document.getElementById('toYear').value;
+
+            if (!fromMonth || !toMonth) {
+                showStatus('Please select both From Month and To Month.', 'error');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            btnText.textContent = 'CONNECTING TO TALLY & GENERATING...';
+            btnLoader.classList.remove('hidden');
+            statusMessage.classList.add('hidden');
+
+            try {
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ start_month: fromMonth, start_year: fromYear, end_month: toMonth, end_year: toYear })
+                });
+
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const url = window.URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    const disposition = response.headers.get('content-disposition');
+                    let filename = `Purchase_Register_${fromMonth}_${fromYear}_to_${toMonth}_${toYear}.xlsx`;
+                    if (disposition && disposition.indexOf('filename=') !== -1) {
+                        const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(disposition);
+                        if (matches != null && matches[1]) filename = decodeURIComponent(matches[1].replace(/['"]/g, ''));
+                    }
+                    a.download = filename;
+                    document.body.appendChild(a);
+                    a.click();
+                    window.URL.revokeObjectURL(url);
+                    document.body.removeChild(a);
+                    showStatus('Report generated and downloaded successfully!', 'success');
+                } else {
+                    const errorData = await response.json();
+                    showStatus(errorData.error || 'An unknown error occurred.', 'error');
+                }
+            } catch (error) {
+                showStatus('Network error. Ensure the server is running and Tally is open.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                btnText.textContent = 'GENERATE PURCHASE REGISTER';
+                btnLoader.classList.add('hidden');
+            }
+        });
+    </script>
+</body>
+</html>
